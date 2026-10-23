@@ -776,9 +776,9 @@ Raw logs are kept locally in `docs/evidence/` (git-ignored by operator choice, s
 | ID | Status | Evidence / next step |
 |---|---|---|
 | STOR-01 | **PASS** 2026-10-23T07:50Z (host) | `/Volumes/HOMELAB` mounted, APFS, Protocol USB, Device Location External; 931 GiB, 924 GiB free. Host: Apple M1, 16 GB, macOS 26.5.2 |
-| STOR-02 | **PASS** 2026-10-23T07:50Z (host) | 1 bundle under `/Volumes/HOMELAB/VMs/`. Disk `A78D7532-….qcow2`, 4.2 GB allocated; virtual size not yet known (first run misread qcow2, fixed) |
-| STOR-03 | RERUN NEEDED | first run: FAIL was a false positive (`com.apple.geod` SQLite messages); USB-2 warning was not specific to the dock. Both checks fixed; rerun `preflight-host.sh --io-test 2048`. SMART: UNKNOWN |
-| GUEST-01 | BLOCKED | `deploy/scripts/preflight-guest.sh` in the VM |
+| STOR-02 | **PASS** 2026-10-23T08:19Z (host) | bundle `/Volumes/HOMELAB/VMs/Linux-homelab.utm`; UTM backend **QEMU**, 4 vCPU, 6144 MiB; disk `A78D7532-….qcow2` **64 GiB virtual** (plan: 80 GiB), 4.2 GB allocated |
+| STOR-03 | PARTIAL 2026-10-23T08:20Z (host) | log scan PASS (no kernel/diskarbitrationd storage errors in 2h); USB link speed for `/dev/disk4` UNKNOWN (report format did not map speed to the disk); `--io-test` not yet run; SMART UNKNOWN |
+| GUEST-01 | PARTIAL (host config) | UTM config: 4 vCPU, 6 GiB as planned; virtual disk **64 GiB, not 80 GiB** (operator decision: resize or accept); in-guest check (`uname -m`, `nproc`, `free -h`, `lsblk`) still needed |
 | NET-01 | BLOCKED | `preflight-guest.sh` |
 | SSH-01 | BLOCKED | needs Bridged mode; otherwise N/A (report separately from SSH-02) |
 | SSH-02 | BLOCKED | `docs/access.md` §5 |
@@ -804,7 +804,8 @@ Raw logs are kept locally in `docs/evidence/` (git-ignored by operator choice, s
 
 ### Host findings (operator run of preflight-host.sh, 2026-10-23T07:50Z)
 
-- **The VM disk is qcow2, so the VM almost certainly uses UTM's QEMU backend, not Apple Virtualization** (which uses raw `.img`). The plan assumes Apple Virtualization (§0, §4.1). QEMU works for the plan, but UTM's Bridged/Shared network options differ by backend; the rerun prints `Backend` from `config.plist`.
+- **Confirmed by rerun (08:19Z): UTM backend is QEMU, not Apple Virtualization.** The plan assumes Apple Virtualization (§0, §4.1). QEMU is workable; UTM's QEMU network modes are Shared Network, Bridged and Host Only, so P1 still applies.
+- **Virtual disk is 64 GiB, not 80 GiB.** With only 4.2 GB written, resizing before the guest install is cheapest (UTM: VM stopped → Edit → Drives → Resize; after install, grow the partition/LV in the guest). Accepting 64 GiB is also viable for v1: the PVCs (10 + 2 GiB) still fit, but leave less headroom for images and logs.
 - **4.2 GB allocated** in the VM disk suggests Ubuntu may not be installed yet, or is a minimal install. Confirm at the console (`cat /etc/os-release`).
 - **Host power settings are unsuitable for an always-on VM:** on AC power `sleep 1`, `disksleep 10`, `lowpowermode 1`. Operator action: `sudo pmset -c sleep 0 disksleep 0 lowpowermode 0` (display sleep can stay).
 - **`utmctl` returned OSStatus -1743:** the terminal app lacks Automation permission for UTM (System Settings > Privacy & Security > Automation), or it was run over SSH.
