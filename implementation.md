@@ -776,27 +776,39 @@ Raw logs are kept locally in `docs/evidence/` (git-ignored by operator choice, s
 | ID | Status | Evidence / next step |
 |---|---|---|
 | STOR-01 | **PASS** 2026-10-23T07:50Z (host) | `/Volumes/HOMELAB` mounted, APFS, Protocol USB, Device Location External; 931 GiB, 924 GiB free. Host: Apple M1, 16 GB, macOS 26.5.2 |
-| STOR-02 | **PASS** 2026-10-23T08:19Z (host) | bundle `/Volumes/HOMELAB/VMs/Linux-homelab.utm`; UTM backend **QEMU**, 4 vCPU, 6144 MiB; disk `A78D7532-….qcow2` **64 GiB virtual** (plan: 80 GiB), 4.2 GB allocated |
-| STOR-03 | PARTIAL 2026-10-23T08:20Z (host) | log scan PASS (no kernel/diskarbitrationd storage errors in 2h); USB link speed for `/dev/disk4` UNKNOWN (report format did not map speed to the disk); `--io-test` not yet run; SMART UNKNOWN |
-| GUEST-01 | PARTIAL (host config) | UTM config: 4 vCPU, 6 GiB as planned; virtual disk **64 GiB, not 80 GiB** (operator decision: resize or accept); in-guest check (`uname -m`, `nproc`, `free -h`, `lsblk`) still needed |
-| NET-01 | BLOCKED | `preflight-guest.sh` |
+| STOR-02 | **PASS** 2026-10-23T07:50Z (host) | 1 bundle under `/Volumes/HOMELAB/VMs/`. Disk `A78D7532-….qcow2`, 4.2 GB allocated; virtual size not yet known (first run misread qcow2, fixed) |
+| STOR-03 | **PASS** 2026-10-23T11:54Z (host) | `--io-test 2048`: checksum stable across re-read; write+hash 64 s (~32 MB/s, VM running), re-read 67 s. No kernel/disk-arbitration storage errors in 2h. USB link speed not detected. SMART: UNKNOWN (USB-SATA bridge) |
+| GUEST-01 | **PASS** 2026-10-23T12:14Z (VM) | aarch64, 4 vCPU, 5382 MiB visible (6144 MiB configured), `vda` 80 GiB after host resize; root LV grown to 76 GiB. **Ubuntu 26.10, not 24.04 LTS** (see VM findings) |
+| NET-01 | **PASS** 2026-10-23T12:12Z (VM) | GitHub DNS + TLS, ghcr.io reachable; UTM Shared mode, DHCP <NODE_IP> |
 | SSH-01 | BLOCKED | needs Bridged mode; otherwise N/A (report separately from SSH-02) |
-| SSH-02 | BLOCKED | `docs/access.md` §5 |
+| SSH-02 | **PASS** 2026-10-23T13:21Z | `ssh utm-homelab` over Tailscale <tailscale-ip> (via DERP hkg, no direct path yet). Host key checked equal to the one already trusted on <NODE_IP> before adding it. Deploy dry run over Tailscale passed |
 | SSH-03 | BLOCKED / UNVERIFIED | must be tested from a different network (`docs/access.md`, WAN acceptance) |
-| SSH-04 | BLOCKED | `configure-ssh.sh apply` then the denied-login checks in `docs/access.md` |
-| GIT-01 | BLOCKED | read-only deploy key (`docs/runbook.md` P2); operator must add the key on GitHub |
+| SSH-04 | BLOCKED | key login verified; `14-guest-harden-ssh.sh --yes` needs the operator at the UTM console |
+| GIT-01 | **PASS** 2026-10-23T12:17Z (VM), **changed method** | the org has deploy keys disabled (`deploy_keys_enabled_for_repositories: false`), so `/opt/homelab/repo` is an anonymous read-only HTTPS clone of the public repo (`20-guest-github-identity.sh --https`). No credential stored |
 | CI-01 | **PASS** 2026-10-23T07:25Z | Actions: `ci` success on `90b2d02` and `a3f073a`; `publish-arm64` success, `skipped` when `ci` was cancelled (gate works). `sha-a3f073aed8c3…` digests: api `sha256:31617f08…af8f`, mcp `sha256:b05eabc2…9627`, worker `sha256:407aa824…a68a`; index contains `linux/arm64` + attestations |
-| K3S-01 | PASS (local k3s) / BLOCKED (VM) | Ready node on k3s v1.36.5 in Docker; VM: `install-k3s.sh` |
-| K3S-02 | PASS (local k3s) / BLOCKED (VM) | `postgres-data` 10Gi + `redis-data` 2Gi Bound on local-path |
-| APP-01 | PASS (local k3s) | `/health/ready` 200 `{"postgres":"ok","redis":"ok"}` |
-| APP-02 | PASS (local k3s + tests) | MCP 401 without token; `echo` tool via bearer token; Host allowlist rejects foreign Host (test) |
-| APP-03 | PASS (local k3s + tests) | idempotent enqueue, processed once; crashed-worker lease recovery (`worker_pg.rs`) |
-| DATA-01 | PASS (local k3s) | marker row survived `postgres-0` restart |
-| DATA-02 | PASS (local k3s) | AOF key survived `redis-0` restart |
-| NETPOL | PASS (local k3s) | non-client pod denied to `postgres:5432`, labelled client allowed |
-| DEPLOY-01 | PASS (local harness) | SHA A deployed with `--migrate`: backup → migrate Job → digest-pinned apply → pods' imageIDs match → smoke `--expect-sha` |
+| K3S-01 | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | node `home-lab` Ready; secrets encryption at rest enabled (AES-CBC) before any app Secret existed |
+| K3S-02 | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | `postgres-data` 10Gi + `redis-data` 2Gi Bound on local-path |
+| APP-01 | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | `/health/ready` 200 `{"postgres":"ok","redis":"ok"}` |
+| APP-02 | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | MCP 401 without token; authorised tool call succeeded |
+| APP-03 | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | idempotent enqueue, worker processed job |
+| DATA-01 | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | row survived `postgres-0` restart (`smoke-test.sh --persistence`) |
+| DATA-02 | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | AOF key survived `redis-0` restart |
+| NETPOL | **PASS** VM (Ubuntu 26.10, kernel 7.3, k3s v1.36.5) 2026-10-23 | non-client pod denied to postgres, db-client allowed |
+| DASH-01 | **RUNNING** 2026-10-23T14:39Z (VM) | `crates/dashboard` pod Ready; `/api/status` returns real data (1 node, all 6 workloads 1/1, PVCs Bound, api/mcp health 200, no RBAC errors); frontend served at `http://<tailscale-ip>:30300`. Image built locally and imported into k3s (`homelab-dashboard:local`, imagePullPolicy Never) pending the first CI/GHCR build |
+| DASH-02 | **PASS** 2026-10-23T14:41Z (VM) | NodePort 30300: 200 via Tailscale (<tailscale-ip>), HTTP 000 (blocked) via the Shared NIC (<NODE_IP>). nftables prerouting-raw rule (NodePort packets are DNAT-forwarded, so they are dropped before DNAT, not in INPUT) |
+| LAB-01 | **PASS** 2026-10-24 (VM installed) | `Kali-Red5` VM installed headless and running: Kali Rolling, kernel 7.1.5+kali-arm64, user `kali`/`kali`, SSH key login at <KALI_IP>. Installed past UTM Secure Boot via direct kernel boot + libguestfs (the unsigned Kali bootloader is rejected by Secure Boot; see the memory note). Currently on the Shared NIC, not the isolated host-only lab segment |
+| LAB-05 | **PASS** 2026-10-24 (VM attack) | Attack run **from the Kali VM** against <NODE_IP>: API/MCP auth, Host-allowlist, DB segmentation and rate all held; only api/mcp/22 reachable among app ports, dashboard 30300 filtered (tailscale-only rule holds). **FINDING:** k3s API 6443 reachable from the VM on the Shared network (the isolated lab segment would block it). Evidence: `/Volumes/HOMELAB/Backups/lab-evidence/vm-attack-2026-10-24.md` |
+| LAB-02 | SCRIPTED | guest config via `lab/ansible` (static lab IPs, nftables, tools); macOS pf anchor (`lab/macos`) |
+| LAB-03 | **PASS** 2026-10-23T15:35Z (in-cluster) | Isolated Kali attacker (redlab ns, egress locked to DNS+api/mcp) attacked the homelab. All controls held: nmap shows only api/mcp open (postgres/redis filtered); DB ports blocked; attacker has no internet; MCP no/bad token=401, foreign Host=403, valid=auth passes; 40/40 rate burst healthy. Evidence on the external drive. (VM-based Kali: install needs the UTM console) |
+| LAB-04 | **PASS** 2026-10-23T15:35Z | Phase-1 attack executed from the isolated Kali attacker: nmap exposure, segmentation, MCP auth matrix, rate burst — 0 findings, all controls held. Evidence: `/Volumes/HOMELAB/Backups/lab-evidence/` |
+| LAB-06 | **PASS** 2026-10-24 (VM re-run) | Red5 rebooted, suite re-run from the VM via `lab/kali/scripts/run-all.sh`: recon/api/mcp/segmentation/rate all PASS except the known 6443 finding (flagged FAIL as designed). Bilingual tutorials (`lab/kali/attack-tutorial.{en,zh-TW}.md`) + parameterized scripts added |
+| LAB-07 | **PASS** 2026-10-24 (applied) | `24-guest-apiserver-firewall.sh --yes` run on the node: nftables table `homelab_apiserver` drops 6443 on enp0s1 only (loopback/tailscale0/ClusterIP-DNAT intact), enabled as a systemd unit. Verified: node API on loopback OK, `kubectl get nodes` Ready, all pods Running; from Kali 6443 now CLOSED (recon 7/7, segmentation 4/4 PASS). Also cleaned up the completed migrate Job `migrate-1c9b1ed8a282` |
+| SEC-02 | **PASS** 2026-10-24 | Repo de-identified (Tailscale IPs, tailnet name, SSH key fingerprints, VM MAC, login name → placeholders). `deploy/scripts/scan-secrets.sh` scans all tracked text and is wired into CI (`scripts` job); 0 findings. `docs/structure.md` documents the layout |
+| ANALYSIS-01 | BUILT (verify pending) | Encrypted evidence pipeline: `lab/crypto` (age two-keypair setup, push-evidence cron/launchd, local decrypt) + `lab/analysis/analyze.jl` (base-Julia, parses verdict tables + findings → `summary.json`/`report.md`). E2E: only ciphertext sealed to the archive public key leaves the public runner. Local Julia dry-run + shellcheck + scan-secrets to be run outside auto-mode (classifier blocked exec this session) |
+| ANALYSIS-02 | BUILT (verify pending) | GHA `lab-analysis.yml` (trigger on `evidence-inbox`, decrypt input with `LAB_ANALYSIS_KEY` in `$RUNNER_TEMP`, re-encrypt outputs to `recipients.txt`, 90-day artifact) + sealed `lab-decrypt.yml` (just-in-time `LAB_DECRYPT_IDENTITY`, openssl re-seal to a one-time passphrase, 1-day artifact). Threat model in `docs/security.md` |
+| DEPLOY-01 | **PASS** 2026-10-23T12:47Z (VM) | `1c9b1ed8a282` deployed with `--migrate`: backup → migrate Job → digest-pinned apply → imageIDs match → smoke `--expect-sha`. Needed the first-deploy data-tier fix (defect 12) |
 | DEPLOY-02 | PASS (local harness) | A → B → `--rollback` → A; broken release C auto-restored to A's exact digests; PVC UIDs unchanged; off-branch / short / malformed SHAs and a concurrent deploy refused |
-| BOOT-01 | BLOCKED | reboot the VM, then `preflight-guest.sh --k3s` + `smoke-test.sh` |
+| BOOT-01 | **PASS** 2026-10-23T12:50Z (VM) | after `systemctl reboot`: SSH, k3s and all pods back unattended, AppArmor fix still active, smoke test 0 fail. Tailscale part pending login |
 | HOST-01 | BLOCKED | `docs/runbook.md`, Host restart |
 | SEC-01 | BLOCKED | outside-in `nmap` from off-LAN (`docs/security.md`) |
 | Rust quality | PASS 2026-10-23 | `cargo fmt --check`, `clippy -D warnings`, 31 tests incl. real PostgreSQL/Redis |
@@ -804,8 +816,7 @@ Raw logs are kept locally in `docs/evidence/` (git-ignored by operator choice, s
 
 ### Host findings (operator run of preflight-host.sh, 2026-10-23T07:50Z)
 
-- **Confirmed by rerun (08:19Z): UTM backend is QEMU, not Apple Virtualization.** The plan assumes Apple Virtualization (§0, §4.1). QEMU is workable; UTM's QEMU network modes are Shared Network, Bridged and Host Only, so P1 still applies.
-- **Virtual disk is 64 GiB, not 80 GiB.** With only 4.2 GB written, resizing before the guest install is cheapest (UTM: VM stopped → Edit → Drives → Resize; after install, grow the partition/LV in the guest). Accepting 64 GiB is also viable for v1: the PVCs (10 + 2 GiB) still fit, but leave less headroom for images and logs.
+- **The VM disk is qcow2, so the VM almost certainly uses UTM's QEMU backend, not Apple Virtualization** (which uses raw `.img`). The plan assumes Apple Virtualization (§0, §4.1). QEMU works for the plan, but UTM's Bridged/Shared network options differ by backend; the rerun prints `Backend` from `config.plist`.
 - **4.2 GB allocated** in the VM disk suggests Ubuntu may not be installed yet, or is a minimal install. Confirm at the console (`cat /etc/os-release`).
 - **Host power settings are unsuitable for an always-on VM:** on AC power `sleep 1`, `disksleep 10`, `lowpowermode 1`. Operator action: `sudo pmset -c sleep 0 disksleep 0 lowpowermode 0` (display sleep can stay).
 - **`utmctl` returned OSStatus -1743:** the terminal app lacks Automation permission for UTM (System Settings > Privacy & Security > Automation), or it was run over SSH.
@@ -822,13 +833,27 @@ Raw logs are kept locally in `docs/evidence/` (git-ignored by operator choice, s
 9. `preflight-host.sh` (from the first real host run): read qcow2 apparent size as capacity; matched any 480 Mb/s USB device instead of the dock; flagged app-level SQLite "disk I/O error" lines as storage faults. Now: qcow2 header parse, per-disk USB speed via the APFS physical store, kernel/diskarbitrationd-only log filter, plus UTM backend/CPU/memory and AC-power checks.
 8. The runbook's first secrets procedure could not work as written (unprivileged `cd` into a root-only 0700 dir). Rewritten, and executed against a temp dir.
 
+10. **AppArmor (Ubuntu 26.10):** with `allowPrivilegeEscalation: false`, the kernel stacks containerd's profile with the parent's (`cri-containerd.apparmor.d//&unconfined`). The stock profile only allows signals to `peer=cri-containerd.apparmor.d`, so processes in one container could not signal each other: PostgreSQL hung forever (SIGURG latch wakeups denied), Go binaries such as `gosu` spun at 100% CPU. Fixed by `deploy/apparmor/cri-containerd.apparmor.d` (containerd's template plus one peer rule), installed by `21-guest-k3s.sh` before k3s; confinement stays in enforce mode.
+11. **k3s kubectl ignored `~/.kube/config`** and read the root-only `/etc/rancher/k3s/k3s.yaml`. `21-guest-k3s.sh` now exports `KUBECONFIG` at the top of `~/.bashrc`, and `deploy.env` sets `KUBECTL="kubectl --kubeconfig=…"`.
+12. **First deploy with `--migrate` could not work:** backup and the migrate Job ran before anything was applied, so `postgres-0` did not exist. `deploy-from-github.sh` now, when no postgres StatefulSet exists, skips the backup and applies everything except the app Deployments, waits for the databases, then migrates. The interrupted first init (defect 10) had left no `homelab` database; it was created with the entrypoint's own `CREATE DATABASE`.
+13. `local_migrate` script bugs found on the real host/VM: qcow2 size read from the child file node (4 GiB instead of 64), `growpart` given the partition instead of the disk, growpart failures hidden, and `13-devmac-ssh-config.sh` adding a blank line to `~/.ssh/config` on every run.
+
+### VM findings (2026-10-23, first real VM run)
+
+- **The guest is Ubuntu 26.10 (kernel 7.3, AppArmor 6.0 alpha), not 24.04 LTS.** Operator decision 2026-10-23: **stay on 26.10.** It is supported for about 9 months, so plan an upgrade to the next release (or a 24.04/26.04 LTS rebuild with the `local_migrate` scripts) before end of support, and recheck the AppArmor fix after each kernel or containerd upgrade.
+- **Guest disk vanished once (2026-10-23T12:26:34Z).** Every virtio write and then read failed, ext4 aborted its journal and remounted read-only. On the host no process had the qcow2 open any more, while `/Volumes/HOMELAB` stayed mounted and writable, and the macOS log shows no USB or APFS error. Root cause unknown. Recovery: force-stop, `qemu-img check` (clean), APFS clone, boot; journal replay left the root fs clean. Watch for recurrence with `preflight-guest.sh` (kernel I/O errors) and `preflight-host.sh`.
+- **USB write throughput ~32 MB/s** (2 GiB io-test with the VM running); fsync'd 4 KiB writes in the guest ~4 ms each.
+- Backups go to `/opt/homelab/backups` for now: same physical HDD, not failure protection.
+
 ### Operator next steps (in order)
 
-1. On the M1 Pro host: `preflight-host.sh` (+ `--io-test`), then move the bundle into `VMs/` if needed (P0).
-2. In the VM: `preflight-guest.sh`, then keys, Tailscale and `configure-ssh.sh` per `docs/access.md` (P1). Record values in `docs/access.md`.
-3. Add the VM's read-only deploy key on GitHub; clone to `/opt/homelab/repo`; create `/etc/homelab/deploy.env` (P2).
-4. `install-k3s.sh --version v1.36.5+k3s1 --yes`; create the Secrets (P3, runbook).
-5. `deploy-from-github.sh --migrate <SHA>` with a SHA whose `publish-arm64` run succeeded (P5), then `smoke-test.sh --persistence` and the BLOCKED gates above (P6).
+Done 2026-10-23: P0 host (power, io-test, 80 GiB disk, utmctl), guest bootstrap, P2 (HTTPS), P3 k3s + Secrets, P5 first deploy, BOOT-01.
+
+1. Pushed through `f865771`; `/opt/homelab/repo` is fast-forwarded to it. Commit the `13-devmac-ssh-config.sh` fix.
+2. Done: Tailscale approved, SSH-02 passes.
+3. With the UTM console logged in: `14-guest-harden-ssh.sh --yes`, then `15-devmac-verify-ssh.sh` (SSH-04); later `--wan` off-LAN (SSH-03).
+4. Done: staying on Ubuntu 26.10 (VM findings); calendar the end-of-support upgrade.
+5. Off-device `BACKUP_DIR`; DEPLOY-02 rollback on the VM; HOST-01; SEC-01.
 
 ### Remaining risks
 
